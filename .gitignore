@@ -1,0 +1,34 @@
+# Dependencies & package managers
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets & environment variables (NEVER commit API keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Build outputs & bundles
+dist/
+build/
+out/
+.next/
+Library/
+Temp/
+Obj/
+.godot/
+*.apk
+*.exe
+*.app
+
+# Logs, OS & raw capture media
+*.log
+*.mp4
+*.mov
+*.mkv
+.DS_Store
+Thumbs.db

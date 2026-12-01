@@ -1,51 +1,94 @@
-# Ultimate AI Game Hackathon — Project Workspace
+<div align="center">
 
-> **Event Page:** [Ultimate AI Game Hackathon | Starfield Labs (formerly LabLab AI)](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon)  
-> **Build Window:** Nov 30, 2026 – Jan 31, 2027 (`23:59 GMT+1` / Warsaw)  
-> **Grand Prize:** `PS5 Pro + GTA VI` for every member of the winning team (`1–6` builders)
+# 🌴 ViceGrid AI: Heatwave
 
----
+### Adaptive 3D Open-District AI Heist & Getaway Sandbox in Your Browser
 
-## Challenge Brief & Rules
+**Starfield Labs (formerly LabLab AI) — Ultimate AI Game Hackathon**  
+_Build Window: Nov 30, 2026 – Jan 31, 2027 · Zero-Paywall Browser Build (`Three.js` + `Web Audio` + `In-Game AI`)_
 
-- **Main Quest:** Build an original, playable game with AI across engineering, systems, world design, art, audio, and narrative.
-- **No Copyright Infringement (Instant Disqualification):** Taking open-world crime/city inspiration is welcome, but **never** reuse characters, art, maps, music, or code from GTA or any copyrighted game.
-- **Free to Play for Judges:** Judges must play without paying—export/bake generated assets offline or run live AI behind your own server with spending caps and deterministic fallbacks.
-
-## Judging Criteria
-
-1. **Gameplay:** Fun loop, replayability ("one more run" factor).
-2. **Use of AI:** Creative & effective AI across the production pipeline and/or live gameplay.
-3. **Technical Execution:** Smooth controls, physics, performance, zero game-breaking bugs.
-4. **Architecture & Code:** Clean structure, modular systems, maintainable codebase.
+</div>
 
 ---
 
-## AI Tools, Models & Provenance Log _(Mandatory README Requirement)_
-
-> The hackathon requires listing every AI tool/model used, its license/plan, date used, and what it produced.
-
-| Category | Tool / Model | Plan / License | Date | Role in Project |
-| --- | --- | --- | --- | --- |
-| Code & Architecture | _TBD (e.g., Antigravity / Claude Code / Codex)_ | | | |
-| Game Engine | _TBD (e.g., Three.js / Phaser / Godot / Unity)_ | | | |
-| Art & Textures | _TBD_ | | | |
-| 3D & Animation | _TBD_ | | | |
-| Voice & Audio | _TBD (e.g., Web Audio API / Kokoro / ElevenLabs)_ | | | |
-| In-Game AI | _TBD (e.g., WebLLM / OpenRouter / Gemini)_ | | | |
+> **Original IP & Copyright Notice:** _ViceGrid AI: Heatwave_ is inspired by the neon-soaked coastal vibe of classic open-world crime sandboxes, built with **100% original characters, city geometry, vehicles, dialogue, code, and synthesized audio**. Zero GTA or third-party copyrighted assets are used.
 
 ---
 
-## Submission Checklist (`Jan 31, 2027`)
+## 🎯 Project Concept & Hook ("One More Run at 2 A.M.")
 
-- [ ] **Playable Build:** Live web link or Windows/macOS/Linux download (100% free for judges)
-- [ ] **Public GitHub Repo:** Setup/run guide + full AI tools/models disclosure table above
-- [ ] **Demo Video (`<= 5 min`):** Gameplay trailer + short behind-the-scenes walkthrough
-- [ ] **PDF Presentation & Description:** Team name, game pitch, and architecture overview
-- [ ] **Design Doc Completed:** See [DESIGN_DOC.md](DESIGN_DOC.md)
+Wait 13 years for a mega-budget studio? Or drop into a **living neon coastal district** right in your browser where **the city's police force, radio DJ, and heist fixer actually think and adapt to how you drive and play?**
 
-## Quick Start _(To Be Updated After Engine Choice)_
+In **ViceGrid AI: Heatwave**, you play as a freelance courier-turned-syndicate wheelman in **Solara Bay**—a multi-district coastal city spanning Neon Strip, Cargo Docks, Palm Causeway, and Industrial Alleyways.
+
+Every 3–6 minute heist run puts you through a tight, replayable risk-reward loop:
+
+1. **Plan with Your AI Fixer (30s):** Negotiate with an AI Fixer (_"Mireya"_) or pick your approach (Stealth Route, Brute Convoy Intercept, or Decoy Hack) to dynamically shape guard patrols, loot multipliers, and police response time.
+2. **Execute & Break Line-of-Sight:** Steal/drive arcade-tuned vehicles through destructible street props, narrow alley shortcuts, ramps, and coastal bridges.
+3. **Outsmart Adaptive AI Dispatch:** Instead of dumb rubber-band cops, an **AI Tactical Dispatcher** observes your habits (e.g., _speeding on highways_, _cutting alleys_, _driving a red coupe_) and calls out live roadblocks, pincer traps, and helicopter spotlights over **live synthesized police radio**.
+4. **Cool Down & Cash In:** Swap cars in blind spots, dip into underground garages to drop your **Heat Level**, reach a Safehouse before lockdown, and unlock faster rigs + district contracts.
+
+---
+
+## 🧠 How AI Powers Both Gameplay & Pipeline
+
+### 1. Live In-Game AI Systems (Free for Judges, Zero Paywall)
+
+- **Adaptive AI Police Dispatch (`Tactical Heat Engine`):** Tracks player velocity vectors, district transitions, and getaway patterns to place predictive barricades and stream real-time tactical radio callouts (_"Suspect cutting South Docks alleys in a teal coupe — seal Pier 4!"_).
+- **Dynamic AI Fixer & Rival Crew Comms:** Natural-language or quick-tactic mission briefings with an AI Fixer who remembers failed/clean runs, offers side-gambits, and reacts mid-chase via HUD comms.
+- **Reactive AI Pirate Radio DJ + Web Audio Synthwave:** Procedural Web Audio synthwave soundtrack + basslines layered with an AI Radio Host who roasts your crashes, hypes clean drifts, and warns about Heat spikes.
+- **Offline Deterministic Fallback (`Zero API-Key Requirement`):** Live LLM enhancements (`WebLLM` / server-capped `Gemini` or `OpenRouter`) seamlessly fall back to a local smart tactical/dialogue engine so **judges play 100% free with zero rate-limit crashes or paid keys**.
+
+### 2. AI Production Pipeline ("Fast Lane" Web Architecture)
+
+- **3D Engine & Arcade Physics:** `Three.js` (instanced city blocks, neon bloom, dynamic headlights/sirens, day-to-sunset lighting) + custom responsive arcade vehicle drift/collision physics inside `React 18 + Vite`.
+- **Procedural Audio & Voice:** Native `Web Audio API` (engine RPM synthesis, tire screech, sirens, synthwave tracks) + `Kokoro` / `Qwen3-TTS` / Web Speech fallback for pre-baked and reactive voice lines.
+- **Automated AI Playtesting:** `Playwright MCP` & seeded headless bot runs verifying collision stability, FPS bounds, and full mission completion loops.
+
+---
+
+## 🗺️ Planned Game Features (MVP -> Full Vertical Slice)
+
+- [ ] **Solara Bay 3D Open District (`Three.js`):** 4 distinct zones (Neon Boulevard, Harbor Docks, Highway Loop, Alley Grid) with minimap, GPS waypoints, traffic NPCs, and jump ramps.
+- [ ] **Arcade Driving & On-Foot Mechanics:** Smooth WASD/Arrow + Spacebar handbrake drift physics, vehicle entry/exit/swap, boost nitro, and camera shake/FOV speed scaling.
+- [ ] **3 Replayable Heist Contracts:**
+  - _Neon Courier:_ Timed multi-drop run under rising patrol sweeps.
+  - _Armored Van Hijack:_ Intercept moving convoy & shake 3-star pursuit.
+  - _Dockside Blackout:_ Disable coastal relays to blind police radar & escape via causeway.
+- [ ] **AI Dispatch, Radio & Fixer HUD:** Live police scanner feed, 1–5 Star adaptive Heat escalation, interactive Fixer briefing modal, and Web Audio radio toggle.
+- [ ] **Playwright Test Harness + Cloud Web Deployment:** Instant playable URL for judges + automated smoke tests.
+
+---
+
+## 🤖 AI Tools, Models & Provenance Log _(Mandatory Hackathon Rule)_
+
+> Every AI tool, model, license/plan, and asset origin used in building _ViceGrid AI: Heatwave_ will be logged transparently below:
+
+| Category            | Tool / Model                                                    | Plan / License         | Date     | Role in Project                                             |
+| ------------------- | --------------------------------------------------------------- | ---------------------- | -------- | ----------------------------------------------------------- |
+| Code & Architecture | Google Antigravity / Coding Agent                               | Dev Workspace          | Dec 2026 | Game architecture, Three.js systems, physics, HUD & tests   |
+| Game Engine         | Three.js + React 18 + Vite                                      | MIT Open Source        | Dec 2026 | 3D rendering, lighting, camera, HUD & browser build         |
+| In-Game AI          | Local Tactical FSM + WebLLM / Gemini (Server-Capped + Fallback) | Apache-2.0 / Free Tier | Dec 2026 | Adaptive police dispatch, Fixer dialogue & radio host       |
+| Voice & Music       | Web Audio API + Kokoro-82M (planned)                            | Native / Apache-2.0    | Dec 2026 | Procedural engine/siren/synthwave audio & radio voice lines |
+| Testing             | Playwright + Node `node:test`                                   | Apache-2.0             | Dec 2026 | Automated browser gameplay & API/state verification         |
+
+---
+
+## 📋 Hackathon Submission Checklist (`Deadline: Jan 31, 2027`)
+
+- [x] **Public GitHub Repo Initialized** with clear concept, AI disclosure template & secret protection (`.gitignore`)
+- [ ] **Playable Web Build** (live browser URL, 100% free & zero API keys required for judges)
+- [ ] **Demo Video (`<= 5 min`):** Action trailer + behind-the-scenes AI architecture walkthrough
+- [ ] **PDF Pitch Deck & Clean Controls Guide**
+- [ ] **Design Doc Synced:** See [DESIGN_DOC.md](DESIGN_DOC.md)
+
+## 🛠️ Local Setup _(Coming as Vertical Slice Scaffolds)_
 
 ```bash
 cp .env.example .env
+# Optional: add GEMINI_API_KEY / OPENROUTER_API_KEY (game runs 100% free with local fallback if omitted)
 ```
+
+## 🔗 Event Reference
+
+- [Ultimate AI Game Hackathon — Starfield Labs](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon)

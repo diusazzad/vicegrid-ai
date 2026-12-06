@@ -80,13 +80,24 @@ Every 3–6 minute heist run puts you through a tight, replayable risk-reward lo
 - [ ] **Playable Web Build** (live browser URL, 100% free & zero API keys required for judges)
 - [ ] **Demo Video (`<= 5 min`):** Action trailer + behind-the-scenes AI architecture walkthrough
 - [ ] **PDF Pitch Deck & Clean Controls Guide**
+- [x] **Phase 0 Scaffold (`React 18 + Vite + Three.js + Tailwind + CI`)**
 - [ ] **Design Doc Synced:** See [DESIGN_DOC.md](DESIGN_DOC.md)
 
-## 🛠️ Local Setup _(Coming as Vertical Slice Scaffolds)_
+## 🛠️ Local Setup
 
 ```bash
 cp .env.example .env
 # Optional: add GEMINI_API_KEY / OPENROUTER_API_KEY (game runs 100% free with local fallback if omitted)
+
+npm install
+npm test
+npm run dev
+```
+
+To create a production bundle:
+
+```bash
+npm run build
 ```
 
 ## 🔗 Event Reference

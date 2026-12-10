@@ -1,4 +1,4 @@
-import { DISTRICTS } from '../constants.js';
+import { DISTRICTS } from "../constants.js";
 
 export const WORLD_BOUNDS = {
   minX: -176,
@@ -21,15 +21,15 @@ export function getDistrictAt(x, z) {
 /**
  * Clean road spawn coordinates per district so vehicles always start on open asphalt.
  */
-export function getSpawnPoint(districtId = 'neon_strip') {
+export function getSpawnPoint(districtId = "neon_strip") {
   switch (districtId) {
-    case 'harbor_docks':
+    case "harbor_docks":
       return { x: -84, z: 84, yaw: Math.PI };
-    case 'palm_causeway':
+    case "palm_causeway":
       return { x: 84, z: -84, yaw: 0 };
-    case 'backlot_alleys':
+    case "backlot_alleys":
       return { x: 84, z: 84, yaw: Math.PI / 2 };
-    case 'neon_strip':
+    case "neon_strip":
     default:
       return { x: -84, z: -84, yaw: 0 };
   }
@@ -48,7 +48,7 @@ function generateCityBlocks() {
       const district = getDistrictAt(cx, cz);
       const seed = Math.abs(cx * 31 + cz * 17);
 
-      if (district.id === 'neon_strip') {
+      if (district.id === "neon_strip") {
         blocks.push({
           x: cx - 10,
           z: cz - 10,
@@ -57,7 +57,7 @@ function generateCityBlocks() {
           h: 18 + (seed % 22),
           districtId: district.id,
           colorHex: seed % 2 === 0 ? 0x22d3ee : 0xf43f5e,
-          kind: 'tower',
+          kind: "tower",
         });
         blocks.push({
           x: cx + 11,
@@ -67,9 +67,9 @@ function generateCityBlocks() {
           h: 12 + (seed % 16),
           districtId: district.id,
           colorHex: 0xa855f7,
-          kind: 'tower',
+          kind: "tower",
         });
-      } else if (district.id === 'harbor_docks') {
+      } else if (district.id === "harbor_docks") {
         // Long shipping containers
         blocks.push({
           x: cx - 8,
@@ -79,7 +79,7 @@ function generateCityBlocks() {
           h: 5 + (seed % 4),
           districtId: district.id,
           colorHex: 0xf59e0b,
-          kind: 'container',
+          kind: "container",
         });
         blocks.push({
           x: cx + 11,
@@ -89,9 +89,9 @@ function generateCityBlocks() {
           h: 6 + (seed % 5),
           districtId: district.id,
           colorHex: 0x38bdf8,
-          kind: 'container',
+          kind: "container",
         });
-      } else if (district.id === 'palm_causeway') {
+      } else if (district.id === "palm_causeway") {
         // Coastal plaza towers & causeway pylons (more open spacing for high-speed runs)
         blocks.push({
           x: cx,
@@ -101,7 +101,7 @@ function generateCityBlocks() {
           h: 10 + (seed % 14),
           districtId: district.id,
           colorHex: 0xf43f5e,
-          kind: 'plaza',
+          kind: "plaza",
         });
         blocks.push({
           x: cx + 12,
@@ -111,7 +111,7 @@ function generateCityBlocks() {
           h: 14,
           districtId: district.id,
           colorHex: 0x22d3ee,
-          kind: 'pylon',
+          kind: "pylon",
         });
       } else {
         // Backlot alleys: denser mid-height warehouses creating tight cut-throughs
@@ -123,7 +123,7 @@ function generateCityBlocks() {
           h: 8 + (seed % 7),
           districtId: district.id,
           colorHex: 0xa855f7,
-          kind: 'warehouse',
+          kind: "warehouse",
         });
         blocks.push({
           x: cx + 11,
@@ -133,7 +133,7 @@ function generateCityBlocks() {
           h: 7 + (seed % 9),
           districtId: district.id,
           colorHex: 0x6366f1,
-          kind: 'warehouse',
+          kind: "warehouse",
         });
       }
     }
@@ -143,3 +143,39 @@ function generateCityBlocks() {
 }
 
 export const CITY_BLOCKS = generateCityBlocks();
+
+/**
+ * Destructible neon traffic cones & safety barriers placed cleanly along open avenues.
+ */
+function generateStreetProps() {
+  const spots = [
+    { x: -4, z: -48, kind: "cone" },
+    { x: 4, z: -48, kind: "cone" },
+    { x: -4, z: -120, kind: "barrier" },
+    { x: 4, z: 48, kind: "cone" },
+    { x: -4, z: 48, kind: "cone" },
+    { x: 0, z: 124, kind: "barrier" },
+    { x: -48, z: -4, kind: "cone" },
+    { x: -48, z: 4, kind: "cone" },
+    { x: -120, z: 0, kind: "barrier" },
+    { x: 48, z: -4, kind: "cone" },
+    { x: 48, z: 4, kind: "cone" },
+    { x: 120, z: 0, kind: "barrier" },
+    { x: -84, z: -44, kind: "cone" },
+    { x: -84, z: 44, kind: "cone" },
+    { x: 84, z: -44, kind: "cone" },
+    { x: 84, z: 44, kind: "cone" },
+    { x: -44, z: -84, kind: "barrier" },
+    { x: 44, z: 84, kind: "barrier" },
+  ];
+
+  return spots.map((spot, idx) => ({
+    id: `prop_${idx}`,
+    x: spot.x,
+    z: spot.z,
+    kind: spot.kind,
+    colorHex: spot.kind === "barrier" ? 0xf43f5e : 0xf59e0b,
+  }));
+}
+
+export const STREET_PROPS = generateStreetProps();

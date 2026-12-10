@@ -1,11 +1,22 @@
 import * as THREE from "three";
-import { CITY_BLOCKS, WORLD_BOUNDS, getDistrictAt } from "./cityLayout.js";
+import {
+  CITY_BLOCKS,
+  STREET_PROPS,
+  WORLD_BOUNDS,
+  getDistrictAt,
+} from "./cityLayout.js";
 import {
   createInitialCarState,
   getVehicleSpec,
   stepCarPhysics,
 } from "../physics/carPhysics.js";
 import { evaluateDispatchState } from "../ai/tacticalEngine.js";
+import {
+  calculateRunScorecard,
+  createInitialMissionState,
+  getActiveWaypoint,
+  stepMissionProgress,
+} from "../missions/missionEngine.js";
 
 function createPlayerCarMesh(accentHex = "#22d3ee") {
   const group = new THREE.Group();
@@ -126,14 +137,64 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   };
 }
 
+function createWaypointBeacon() {
+  const group = new THREE.Group();
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+  });
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.8, 3.8, 28, 24, 1, true),
+    beamMat,
+  );
+  beam.position.y = 14;
+  group.add(beam);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(4.4, 0.22, 12, 32),
+    ringMat,
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.35;
+  group.add(ring);
+
+  const halo = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), ringMat);
+  halo.position.y = 4.2;
+  group.add(halo);
+
+  group.visible = false;
+  return { group, beamMat, ringMat, halo };
+}
+
+function createGpsChevron() {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const geo = new THREE.ConeGeometry(0.42, 1.15, 4);
+  geo.rotateX(-Math.PI / 2); // tip points toward -Z at rotation.y = 0
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.visible = false;
+  return { mesh, mat };
+}
+
 /**
  * Dual-mode Solara Bay 3D Engine:
  * - Idle orbit camera during Title/Planning screen
- * - Full 60 FPS drivable arcade physics + chase camera once session starts
+ * - Full 60 FPS drivable arcade physics, destructible street props & mission beacons
  */
 export function mountSolaraEngine(
   container,
-  { onTelemetry, onPauseToggle } = {},
+  { onTelemetry, onPauseToggle, onMissionComplete } = {},
 ) {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
@@ -291,15 +352,71 @@ export function mountSolaraEngine(
   if (buildings.instanceColor) buildings.instanceColor.needsUpdate = true;
   scene.add(buildings);
 
-  // Player Car Setup
+  // Destructible Street Props (Cones & Barriers)
+  const coneGeo = new THREE.ConeGeometry(0.42, 1.05, 8);
+  const barrierGeo = new THREE.BoxGeometry(2.4, 0.85, 0.55);
+  const propEntities = STREET_PROPS.map((prop) => {
+    const isBarrier = prop.kind === "barrier";
+    const mat = new THREE.MeshStandardMaterial({
+      color: prop.colorHex,
+      emissive: prop.colorHex,
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+    const mesh = new THREE.Mesh(isBarrier ? barrierGeo : coneGeo, mat);
+    const restY = isBarrier ? 0.42 : 0.52;
+    mesh.position.set(prop.x, restY, prop.z);
+    scene.add(mesh);
+
+    return {
+      ...prop,
+      mesh,
+      restY,
+      smashed: false,
+      x: prop.x,
+      y: restY,
+      z: prop.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      spinX: 0,
+      spinZ: 0,
+    };
+  });
+
+  const resetStreetProps = () => {
+    for (const p of propEntities) {
+      p.smashed = false;
+      p.x = p.mesh.position.x = STREET_PROPS.find((s) => s.id === p.id).x;
+      p.z = p.mesh.position.z = STREET_PROPS.find((s) => s.id === p.id).z;
+      p.y = p.restY;
+      p.vx = 0;
+      p.vy = 0;
+      p.vz = 0;
+      p.spinX = 0;
+      p.spinZ = 0;
+      p.mesh.position.set(p.x, p.y, p.z);
+      p.mesh.rotation.set(0, 0, 0);
+      p.mesh.visible = true;
+    }
+  };
+
+  // Player Car, Waypoint Beacon & Directional Chevron Setup
   const playerRig = createPlayerCarMesh("#22d3ee");
   playerRig.group.visible = false;
   scene.add(playerRig.group);
+
+  const beacon = createWaypointBeacon();
+  scene.add(beacon.group);
+
+  const gpsChevron = createGpsChevron();
+  scene.add(gpsChevron.mesh);
 
   // Runtime engine state
   let mode = "preview"; // 'preview' | 'driving'
   let paused = false;
   let activePlan = null;
+  let missionState = null;
   let carState = createInitialCarState();
   let runElapsed = 0;
   let telemetryAccumulator = 0;
@@ -386,10 +503,21 @@ export function mountSolaraEngine(
     if (!onTelemetry || !activePlan) return;
     const district = getDistrictAt(carState.x, carState.z);
     const vehicleSpec = getVehicleSpec(carState.vehicleId);
+    const activeWaypoint = getActiveWaypoint(missionState);
+    const waypointDistance = activeWaypoint
+      ? Math.round(
+          Math.hypot(
+            activeWaypoint.x - carState.x,
+            activeWaypoint.z - carState.z,
+          ),
+        )
+      : 0;
+
     const dispatch = evaluateDispatchState({
       districtId: district.id,
       speedKmh: carState.speedKmh,
-      heatStars: activePlan.approach?.initialHeat ?? 1,
+      heatStars:
+        missionState?.heatStars ?? activePlan.approach?.initialHeat ?? 1,
       vehicleColor: vehicleSpec.colorLabel,
       vehicleName: vehicleSpec.name,
       usingAlleys: district.id === "backlot_alleys",
@@ -407,6 +535,9 @@ export function mountSolaraEngine(
       totalDriftScore: carState.totalDriftScore,
       district,
       dispatch,
+      missionState,
+      activeWaypoint,
+      waypointDistance,
       elapsedSeconds: runElapsed,
     });
   };
@@ -437,6 +568,89 @@ export function mountSolaraEngine(
     if (!paused) {
       runElapsed += dt;
       carState = stepCarPhysics(carState, keyInput, dt, CITY_BLOCKS);
+
+      // Update destructible props physics & detect newly smashed props
+      let newlySmashedProps = 0;
+      for (const p of propEntities) {
+        if (!p.smashed) {
+          const dist = Math.hypot(carState.x - p.x, carState.z - p.z);
+          if (dist < 2.45) {
+            p.smashed = true;
+            newlySmashedProps += 1;
+            const speed = Math.max(12, Math.hypot(carState.vx, carState.vz));
+            p.vx = carState.vx * 1.35 + (Math.random() - 0.5) * 8;
+            p.vz = carState.vz * 1.35 + (Math.random() - 0.5) * 8;
+            p.vy = 6 + speed * 0.22;
+            p.spinX = (Math.random() - 0.5) * 14;
+            p.spinZ = (Math.random() - 0.5) * 14;
+            carState.nitro = Math.min(100, carState.nitro + 6);
+            carState.impactIntensity = Math.max(carState.impactIntensity, 0.25);
+          }
+        } else if (p.y > 0.2 || Math.abs(p.vy) > 0.1) {
+          p.x += p.vx * dt;
+          p.z += p.vz * dt;
+          p.vy -= 22 * dt;
+          p.y += p.vy * dt;
+          if (p.y <= 0.25) {
+            p.y = 0.25;
+            p.vy = 0;
+            p.vx *= 0.65;
+            p.vz *= 0.65;
+          }
+          p.mesh.position.set(p.x, p.y, p.z);
+          p.mesh.rotation.x += p.spinX * dt;
+          p.mesh.rotation.z += p.spinZ * dt;
+        }
+      }
+
+      // Advance Mission Checkpoints & Safehouse Extraction
+      const progress = stepMissionProgress(missionState, {
+        x: carState.x,
+        z: carState.z,
+        newlySmashedProps,
+      });
+      missionState = progress.missionState;
+
+      if (progress.eventType === "OBJECTIVE_COMPLETE") {
+        emitTelemetry();
+      } else if (progress.eventType === "HEIST_COMPLETE") {
+        paused = true;
+        handleBlur();
+        emitTelemetry();
+        if (onMissionComplete) {
+          onMissionComplete(
+            calculateRunScorecard(missionState, {
+              elapsedSeconds: runElapsed,
+              totalDriftScore: carState.totalDriftScore,
+            }),
+            missionState,
+          );
+        }
+      }
+    }
+
+    // Sync Waypoint Beacon & Floating GPS Arrow
+    const activeWaypoint = getActiveWaypoint(missionState);
+    if (activeWaypoint) {
+      beacon.group.visible = true;
+      beacon.group.position.set(activeWaypoint.x, 0, activeWaypoint.z);
+      beacon.halo.rotation.y += dt * 2.4;
+      beacon.halo.position.y = 4.0 + Math.sin(now * 0.004) * 0.6;
+      const isSafehouse = activeWaypoint.kind === "safehouse";
+      beacon.beamMat.color.setHex(isSafehouse ? 0x10b981 : 0x22d3ee);
+      beacon.ringMat.color.setHex(isSafehouse ? 0x10b981 : 0xf59e0b);
+
+      gpsChevron.mesh.visible = true;
+      gpsChevron.mesh.position.set(carState.x, 2.35, carState.z);
+      const targetAngle = Math.atan2(
+        -(activeWaypoint.x - carState.x),
+        -(activeWaypoint.z - carState.z),
+      );
+      gpsChevron.mesh.rotation.y = targetAngle;
+      gpsChevron.mat.color.setHex(isSafehouse ? 0x10b981 : 0x22d3ee);
+    } else {
+      beacon.group.visible = false;
+      gpsChevron.mesh.visible = false;
     }
 
     // Sync 3D Car Mesh
@@ -504,8 +718,11 @@ export function mountSolaraEngine(
   frameId = window.requestAnimationFrame(animate);
 
   return {
-    startSession(missionPlan) {
+    startSession(missionPlan, runKind = "heist") {
       activePlan = missionPlan;
+      missionState = createInitialMissionState(missionPlan, runKind);
+      resetStreetProps();
+
       const spec = getVehicleSpec(missionPlan.vehicle?.id);
       carState = createInitialCarState({
         vehicleId: spec.id,
@@ -528,10 +745,21 @@ export function mountSolaraEngine(
       emitTelemetry();
     },
 
+    finishRun() {
+      paused = true;
+      handleBlur();
+      return calculateRunScorecard(missionState, {
+        elapsedSeconds: runElapsed,
+        totalDriftScore: carState.totalDriftScore,
+      });
+    },
+
     stopSession() {
       mode = "preview";
       paused = false;
       playerRig.group.visible = false;
+      beacon.group.visible = false;
+      gpsChevron.mesh.visible = false;
       handleBlur();
     },
 
@@ -554,6 +782,8 @@ export function mountSolaraEngine(
       window.removeEventListener("resize", handleResize);
       blockGeo.dispose();
       blockMat.dispose();
+      coneGeo.dispose();
+      barrierGeo.dispose();
       oceanGeo.dispose();
       oceanMat.dispose();
       groundGeo.dispose();

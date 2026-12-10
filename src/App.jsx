@@ -3,13 +3,14 @@ import { mountSolaraEngine } from "./game/world/SolaraScene.js";
 import TitleScreen from "./components/TitleScreen.jsx";
 import HeistPlanningModal from "./components/HeistPlanningModal.jsx";
 import DrivingHud from "./components/DrivingHud.jsx";
+import RunScorecardModal from "./components/RunScorecardModal.jsx";
 import { buildMissionPlan } from "./game/ai/tacticalEngine.js";
 
 export default function App() {
   const mountRef = useRef(null);
   const engineRef = useRef(null);
 
-  const [screenMode, setScreenMode] = useState("title"); // 'title' | 'planning' | 'playing'
+  const [screenMode, setScreenMode] = useState("title"); // 'title' | 'planning' | 'playing' | 'scorecard'
   const [runKind, setRunKind] = useState("heist"); // 'heist' | 'freerun'
   const [isPaused, setIsPaused] = useState(false);
   const [planSelection, setPlanSelection] = useState({
@@ -20,6 +21,7 @@ export default function App() {
   });
   const [launchedPlan, setLaunchedPlan] = useState(null);
   const [telemetry, setTelemetry] = useState(null);
+  const [scorecard, setScorecard] = useState(null);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -33,6 +35,11 @@ export default function App() {
           return next;
         });
       },
+      onMissionComplete: (finalScorecard) => {
+        setScorecard(finalScorecard);
+        setIsPaused(false);
+        setScreenMode("scorecard");
+      },
     });
     engineRef.current = engine;
 
@@ -45,9 +52,10 @@ export default function App() {
   const startDriveSession = (plan, kind) => {
     setRunKind(kind);
     setLaunchedPlan(plan);
+    setScorecard(null);
     setIsPaused(false);
     setScreenMode("playing");
-    engineRef.current?.startSession(plan);
+    engineRef.current?.startSession(plan, kind);
   };
 
   const handleLaunchHeist = (plan) => {
@@ -67,9 +75,19 @@ export default function App() {
     });
   };
 
+  const handleFinishRun = () => {
+    const summary = engineRef.current?.finishRun();
+    if (summary) {
+      setScorecard(summary);
+      setIsPaused(false);
+      setScreenMode("scorecard");
+    }
+  };
+
   const handleOpenPlannerFromHud = () => {
     engineRef.current?.stopSession();
     setIsPaused(false);
+    setScorecard(null);
     setScreenMode("planning");
   };
 
@@ -77,6 +95,7 @@ export default function App() {
     engineRef.current?.stopSession();
     setIsPaused(false);
     setTelemetry(null);
+    setScorecard(null);
     setScreenMode("title");
   };
 
@@ -88,7 +107,7 @@ export default function App() {
         aria-label="Solara Bay 3D Viewport"
       />
 
-      {screenMode !== "playing" && (
+      {(screenMode === "title" || screenMode === "planning") && (
         <TitleScreen
           planSelection={planSelection}
           onSelectDistrict={(districtId) =>
@@ -114,7 +133,19 @@ export default function App() {
           telemetry={telemetry}
           isPaused={isPaused}
           onTogglePause={handleTogglePause}
+          onFinishRun={handleFinishRun}
           onOpenPlanner={handleOpenPlannerFromHud}
+          onExitToTitle={handleExitToTitle}
+        />
+      )}
+
+      {screenMode === "scorecard" && (
+        <RunScorecardModal
+          scorecard={scorecard}
+          missionPlan={launchedPlan}
+          runKind={runKind}
+          onReplay={() => startDriveSession(launchedPlan, runKind)}
+          onPlanNext={handleOpenPlannerFromHud}
           onExitToTitle={handleExitToTitle}
         />
       )}

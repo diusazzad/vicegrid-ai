@@ -10,8 +10,14 @@ import {
   Flame,
   Target,
   Trophy,
+  RefreshCw,
+  Siren,
 } from "lucide-react";
-import { CITY_BLOCKS, WORLD_BOUNDS } from "../game/world/cityLayout.js";
+import {
+  CITY_BLOCKS,
+  SWAP_SPOTS,
+  WORLD_BOUNDS,
+} from "../game/world/cityLayout.js";
 
 const MAP_SIZE = 148;
 const WORLD_SPAN = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
@@ -48,11 +54,17 @@ export default function DrivingHud({
     isNitroActive,
     activeDriftPoints,
     totalDriftScore,
+    activeVehicle,
     district,
     dispatch,
     missionState,
     activeWaypoint,
     waypointDistance,
+    nearbySwapSpot,
+    policeUnits = [],
+    roadblock,
+    bustedProgress = 0,
+    confusionTimer = 0,
     elapsedSeconds,
   } = telemetry;
 
@@ -62,6 +74,7 @@ export default function DrivingHud({
 
   const wpMapX = activeWaypoint ? worldToMap(activeWaypoint.x) : null;
   const wpMapY = activeWaypoint ? worldToMap(activeWaypoint.z) : null;
+  const displayVehicle = activeVehicle || missionPlan.vehicle;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 md:p-6">
@@ -99,12 +112,19 @@ export default function DrivingHud({
               </span>
             </div>
             <div>
-              <span className="text-slate-400">PROPS </span>
-              <span className="font-bold text-amber-300">
-                {missionState?.propsSmashed || 0}
+              <span className="text-slate-400">UNITS </span>
+              <span className="font-bold text-rose-300">
+                {policeUnits.length}
               </span>
             </div>
           </div>
+
+          {confusionTimer > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+              <RefreshCw className="h-3 w-3 animate-spin" />
+              <span>POLICE RADAR SCRAMBLED ({confusionTimer.toFixed(1)}s)</span>
+            </div>
+          )}
         </div>
 
         {/* Top-Center: Active Waypoint & Objective Tracker */}
@@ -235,6 +255,47 @@ export default function DrivingHud({
                 );
               })}
 
+              {/* Stashed Swap Vehicle Spots */}
+              {SWAP_SPOTS.map((spot) => (
+                <rect
+                  key={spot.id}
+                  x={worldToMap(spot.x) - 2}
+                  y={worldToMap(spot.z) - 2}
+                  width={4}
+                  height={4}
+                  fill="#a855f7"
+                  stroke="#f8fafc"
+                  strokeWidth="0.5"
+                  rx="0.8"
+                />
+              ))}
+
+              {/* Active Predictive Roadblock */}
+              {roadblock && (
+                <rect
+                  x={worldToMap(roadblock.x) - 3.5}
+                  y={worldToMap(roadblock.z) - 1.5}
+                  width={7}
+                  height={3}
+                  fill="#f43f5e"
+                  stroke="#fbbf24"
+                  strokeWidth="0.7"
+                />
+              )}
+
+              {/* Active Police Cruisers */}
+              {policeUnits.map((unit) => (
+                <circle
+                  key={unit.id}
+                  cx={worldToMap(unit.x)}
+                  cy={worldToMap(unit.z)}
+                  r="3"
+                  fill="#ff2e63"
+                  stroke="#38bdf8"
+                  strokeWidth="1.1"
+                />
+              ))}
+
               {/* Active Objective or Extraction Marker */}
               {wpMapX !== null && wpMapY !== null && (
                 <g transform={`translate(${wpMapX}, ${wpMapY})`}>
@@ -290,15 +351,46 @@ export default function DrivingHud({
         </div>
       </div>
 
-      {/* Center Active Drift Callout */}
-      {isDrifting && activeDriftPoints > 0 && (
-        <div className="pointer-events-none self-center rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-1.5 font-mono text-sm font-bold tracking-wider text-rose-200 shadow-[0_0_24px_rgba(244,63,94,0.35)] backdrop-blur-sm">
-          <span className="inline-flex items-center gap-1.5">
-            <Flame className="h-4 w-4 text-amber-300" />
-            DRIFTING +{activeDriftPoints}
-          </span>
-        </div>
-      )}
+      {/* Center Alerts: Busted Warning / Swap Vehicle Prompt / Active Drift */}
+      <div className="pointer-events-none flex flex-col items-center gap-2 self-center">
+        {bustedProgress > 0 && (
+          <div className="w-72 rounded-xl border border-rose-500/70 bg-rose-950/90 px-4 py-2 text-center shadow-[0_0_28px_rgba(244,63,94,0.5)] backdrop-blur-md">
+            <div className="flex items-center justify-center gap-1.5 font-mono text-xs font-bold uppercase tracking-widest text-rose-200">
+              <Siren className="h-4 w-4 animate-pulse text-rose-400" />
+              BUSTED RISK · {bustedProgress}%
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/60">
+              <div
+                className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100"
+                style={{ width: `${bustedProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {nearbySwapSpot && (
+          <div className="rounded-xl border border-purple-400/60 bg-purple-950/90 px-4 py-2 font-mono text-xs font-bold text-purple-100 shadow-[0_0_24px_rgba(168,85,247,0.4)] backdrop-blur-md">
+            Press{" "}
+            <span className="rounded bg-white/15 px-1.5 py-0.5 text-cyan-300">
+              E
+            </span>{" "}
+            to Swap to{" "}
+            <span className="text-amber-300">
+              {nearbySwapSpot.targetVehicle.name}
+            </span>{" "}
+            (-1 Heat)
+          </div>
+        )}
+
+        {isDrifting && activeDriftPoints > 0 && (
+          <div className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-1.5 font-mono text-sm font-bold tracking-wider text-rose-200 shadow-[0_0_24px_rgba(244,63,94,0.35)] backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1.5">
+              <Flame className="h-4 w-4 text-amber-300" />
+              DRIFTING +{activeDriftPoints}
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* Bottom Row: Left Police Scanner + Center Controls Hint + Right Speedo/Nitro */}
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -310,7 +402,7 @@ export default function DrivingHud({
               {dispatch.tactic})
             </span>
             <span className="text-slate-400">
-              {missionPlan.vehicle.colorLabel} Rig
+              {displayVehicle.colorLabel} Rig
             </span>
           </div>
           <p className="font-mono text-xs leading-relaxed text-amber-100">
@@ -330,6 +422,7 @@ export default function DrivingHud({
           <span className="text-cyan-300">WASD/Arrows</span> Drive ·{" "}
           <span className="text-rose-300">Space</span> Drift ·{" "}
           <span className="text-amber-300">Shift</span> Nitro ·{" "}
+          <span className="text-purple-300">E</span> Swap Car ·{" "}
           <span className="text-white">Esc</span> Pause
         </div>
 
@@ -372,7 +465,7 @@ export default function DrivingHud({
             </div>
 
             <div className="mt-2 truncate font-mono text-[10px] text-slate-400">
-              {missionPlan.vehicle.name}
+              {displayVehicle.name}
             </div>
           </div>
 

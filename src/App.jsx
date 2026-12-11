@@ -40,6 +40,11 @@ export default function App() {
         setIsPaused(false);
         setScreenMode("scorecard");
       },
+      onBusted: (bustedScorecard) => {
+        setScorecard(bustedScorecard);
+        setIsPaused(false);
+        setScreenMode("scorecard");
+      },
     });
     engineRef.current = engine;
 

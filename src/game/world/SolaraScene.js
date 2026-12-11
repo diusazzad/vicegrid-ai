@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {
   CITY_BLOCKS,
   STREET_PROPS,
+  SWAP_SPOTS,
   WORLD_BOUNDS,
   getDistrictAt,
 } from "./cityLayout.js";
@@ -11,6 +12,12 @@ import {
   stepCarPhysics,
 } from "../physics/carPhysics.js";
 import { evaluateDispatchState } from "../ai/tacticalEngine.js";
+import {
+  createInitialPoliceSystem,
+  executeVehicleSwap,
+  findNearbySwapSpot,
+  stepPoliceSystem,
+} from "../ai/policeManager.js";
 import {
   calculateRunScorecard,
   createInitialMissionState,
@@ -43,7 +50,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
     metalness: 0.85,
   });
 
-  // Main chassis (front points along -Z)
   const chassis = new THREE.Mesh(
     new THREE.BoxGeometry(2.05, 0.58, 4.35),
     bodyMat,
@@ -51,7 +57,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   chassis.position.set(0, 0.52, 0);
   group.add(chassis);
 
-  // Cabin canopy
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(1.58, 0.48, 2.05),
     glassMat,
@@ -59,7 +64,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   cabin.position.set(0, 0.96, 0.22);
   group.add(cabin);
 
-  // Underglow strip
   const underglowMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(accentHex),
     transparent: true,
@@ -73,7 +77,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   underglow.position.set(0, 0.04, 0);
   group.add(underglow);
 
-  // Headlights (-Z front)
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
   const hlLeft = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.16, 0.08),
@@ -84,7 +87,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   hlRight.position.x = 0.66;
   group.add(hlLeft, hlRight);
 
-  // Brake / Tail lights (+Z rear)
   const taillightMat = new THREE.MeshBasicMaterial({ color: 0xbe123c });
   const tlLeft = new THREE.Mesh(
     new THREE.BoxGeometry(0.55, 0.16, 0.08),
@@ -95,7 +97,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   tlRight.position.x = 0.62;
   group.add(tlLeft, tlRight);
 
-  // Nitro exhaust flames (+Z rear)
   const nitroMat = new THREE.MeshBasicMaterial({
     color: 0x22d3ee,
     transparent: true,
@@ -111,7 +112,6 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
   flameRight.position.x = 0.46;
   group.add(flameLeft, flameRight);
 
-  // 4 Wheels
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14);
   wheelGeo.rotateZ(Math.PI / 2);
   const wheelOffsets = [
@@ -135,6 +135,134 @@ function createPlayerCarMesh(accentHex = "#22d3ee") {
     nitroMat,
     wheels,
   };
+}
+
+function createPoliceCruiserMesh() {
+  const group = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.3,
+    metalness: 0.75,
+  });
+  const doorMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.35,
+    metalness: 0.4,
+  });
+
+  const chassis = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.62, 4.45),
+    bodyMat,
+  );
+  chassis.position.set(0, 0.52, 0);
+  group.add(chassis);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.48, 2.1), doorMat);
+  cabin.position.set(0, 0.96, 0.12);
+  group.add(cabin);
+
+  // Flashing Red/Blue Roof Lightbar
+  const redLightMat = new THREE.MeshBasicMaterial({ color: 0xff2e63 });
+  const blueLightMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+  const redBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.18, 0.32),
+    redLightMat,
+  );
+  redBar.position.set(-0.36, 1.28, 0.12);
+  const blueBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.18, 0.32),
+    blueLightMat,
+  );
+  blueBar.position.set(0.36, 1.28, 0.12);
+  group.add(redBar, blueBar);
+
+  const sirenGlow = new THREE.MeshBasicMaterial({
+    color: 0xf43f5e,
+    transparent: true,
+    opacity: 0.32,
+  });
+  const floorHalo = new THREE.Mesh(
+    new THREE.RingGeometry(2.2, 2.8, 20),
+    sirenGlow,
+  );
+  floorHalo.rotation.x = -Math.PI / 2;
+  floorHalo.position.y = 0.05;
+  group.add(floorHalo);
+
+  group.visible = false;
+  return { group, redLightMat, blueLightMat, sirenGlow };
+}
+
+function createRoadblockMesh() {
+  const group = new THREE.Group();
+
+  const barMat = new THREE.MeshStandardMaterial({
+    color: 0xf43f5e,
+    emissive: 0xf43f5e,
+    emissiveIntensity: 0.75,
+  });
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+  const leftBarrier = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 1.05, 0.65),
+    barMat,
+  );
+  leftBarrier.position.set(-2.6, 0.55, 0);
+  const rightBarrier = leftBarrier.clone();
+  rightBarrier.position.set(2.6, 0.55, 0);
+  group.add(leftBarrier, rightBarrier);
+
+  const beaconLeft = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.3, 0.5),
+    stripeMat,
+  );
+  beaconLeft.position.set(-4.5, 1.2, 0);
+  const beaconRight = beaconLeft.clone();
+  beaconRight.position.set(4.5, 1.2, 0);
+  group.add(beaconLeft, beaconRight);
+
+  group.visible = false;
+  return { group, barMat, stripeMat };
+}
+
+function createSwapSpotMesh(spot) {
+  const spec = getVehicleSpec(spot.vehicleId);
+  const group = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(spec.accent),
+    emissive: new THREE.Color(spec.accent),
+    emissiveIntensity: 0.25,
+    roughness: 0.3,
+    metalness: 0.65,
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.55, 4.1), bodyMat);
+  body.position.set(0, 0.48, 0);
+  group.add(body);
+
+  const canopy = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 0.42, 1.85),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a }),
+  );
+  canopy.position.set(0, 0.9, 0.15);
+  group.add(canopy);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(spec.accent),
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.9, 3.35, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  group.add(ring);
+
+  group.position.set(spot.x, 0, spot.z);
+  group.rotation.y = spot.yaw;
+  return { group, ring, ringMat };
 }
 
 function createWaypointBeacon() {
@@ -181,7 +309,7 @@ function createGpsChevron() {
     opacity: 0.9,
   });
   const geo = new THREE.ConeGeometry(0.42, 1.15, 4);
-  geo.rotateX(-Math.PI / 2); // tip points toward -Z at rotation.y = 0
+  geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.visible = false;
   return { mesh, mat };
@@ -190,11 +318,11 @@ function createGpsChevron() {
 /**
  * Dual-mode Solara Bay 3D Engine:
  * - Idle orbit camera during Title/Planning screen
- * - Full 60 FPS drivable arcade physics, destructible street props & mission beacons
+ * - Full 60 FPS drivable arcade physics, AI Police Cruisers, Predictive Roadblocks & Blind-Spot Swap
  */
 export function mountSolaraEngine(
   container,
-  { onTelemetry, onPauseToggle, onMissionComplete } = {},
+  { onTelemetry, onPauseToggle, onMissionComplete, onBusted } = {},
 ) {
   const width = container.clientWidth || window.innerWidth;
   const height = container.clientHeight || window.innerHeight;
@@ -214,7 +342,6 @@ export function mountSolaraEngine(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.appendChild(renderer.domElement);
 
-  // Lighting
   const ambient = new THREE.AmbientLight(0x94a3b8, 0.72);
   scene.add(ambient);
 
@@ -238,7 +365,6 @@ export function mountSolaraEngine(
   purpleLight.position.set(70, 28, 70);
   scene.add(purpleLight);
 
-  // Coastal ocean bay plane beneath city deck
   const oceanGeo = new THREE.PlaneGeometry(760, 760);
   const oceanMat = new THREE.MeshBasicMaterial({ color: 0x050b18 });
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
@@ -246,7 +372,6 @@ export function mountSolaraEngine(
   ocean.position.y = -0.35;
   scene.add(ocean);
 
-  // Main asphalt city deck
   const groundSize = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX + 12;
   const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize);
   const groundMat = new THREE.MeshStandardMaterial({
@@ -259,12 +384,10 @@ export function mountSolaraEngine(
   ground.position.y = 0;
   scene.add(ground);
 
-  // Subtle synthwave road grid
   const grid = new THREE.GridHelper(groundSize, 44, 0x334155, 0x17192b);
   grid.position.y = 0.015;
   scene.add(grid);
 
-  // Cross-city main avenues (x=0 and z=0) + neon center strips
   const roadMat = new THREE.MeshStandardMaterial({
     color: 0x161829,
     roughness: 0.78,
@@ -303,7 +426,6 @@ export function mountSolaraEngine(
   lineEW.position.y = 0.036;
   scene.add(lineEW);
 
-  // Perimeter glowing curb guardrails
   const wallMat = new THREE.MeshStandardMaterial({
     color: 0x1e293b,
     emissive: 0x22d3ee,
@@ -322,7 +444,6 @@ export function mountSolaraEngine(
     scene.add(barrier);
   }
 
-  // Build Solara Bay blocks from shared deterministic CITY_BLOCKS
   const blockGeo = new THREE.BoxGeometry(1, 1, 1);
   const blockMat = new THREE.MeshStandardMaterial({
     color: 0x131126,
@@ -352,7 +473,7 @@ export function mountSolaraEngine(
   if (buildings.instanceColor) buildings.instanceColor.needsUpdate = true;
   scene.add(buildings);
 
-  // Destructible Street Props (Cones & Barriers)
+  // Destructible Street Props
   const coneGeo = new THREE.ConeGeometry(0.42, 1.05, 8);
   const barrierGeo = new THREE.BoxGeometry(2.4, 0.85, 0.55);
   const propEntities = STREET_PROPS.map((prop) => {
@@ -386,9 +507,10 @@ export function mountSolaraEngine(
 
   const resetStreetProps = () => {
     for (const p of propEntities) {
+      const origin = STREET_PROPS.find((s) => s.id === p.id);
       p.smashed = false;
-      p.x = p.mesh.position.x = STREET_PROPS.find((s) => s.id === p.id).x;
-      p.z = p.mesh.position.z = STREET_PROPS.find((s) => s.id === p.id).z;
+      p.x = origin.x;
+      p.z = origin.z;
       p.y = p.restY;
       p.vx = 0;
       p.vy = 0;
@@ -401,7 +523,26 @@ export function mountSolaraEngine(
     }
   };
 
-  // Player Car, Waypoint Beacon & Directional Chevron Setup
+  // Blind-Spot Swap Car Stashes
+  const swapMeshes = SWAP_SPOTS.map((spot) => {
+    const swapRig = createSwapSpotMesh(spot);
+    swapRig.group.visible = false;
+    scene.add(swapRig.group);
+    return swapRig;
+  });
+
+  // Pool of 3 AI Police Cruiser Rigs + 1 Roadblock Rig
+  const cruiserRigs = [
+    createPoliceCruiserMesh(),
+    createPoliceCruiserMesh(),
+    createPoliceCruiserMesh(),
+  ];
+  cruiserRigs.forEach((rig) => scene.add(rig.group));
+
+  const roadblockRig = createRoadblockMesh();
+  scene.add(roadblockRig.group);
+
+  // Player Car, Waypoint Beacon & Directional Chevron
   const playerRig = createPlayerCarMesh("#22d3ee");
   playerRig.group.visible = false;
   scene.add(playerRig.group);
@@ -417,6 +558,7 @@ export function mountSolaraEngine(
   let paused = false;
   let activePlan = null;
   let missionState = null;
+  let policeState = createInitialPoliceSystem(0);
   let carState = createInitialCarState();
   let runElapsed = 0;
   let telemetryAccumulator = 0;
@@ -430,6 +572,25 @@ export function mountSolaraEngine(
     right: false,
     drift: false,
     nitro: false,
+  };
+
+  const syncPlayerCarAppearance = (vehicleId) => {
+    const spec = getVehicleSpec(vehicleId);
+    playerRig.bodyMat.color.set(spec.accent);
+    playerRig.bodyMat.emissive.set(spec.accent);
+    playerRig.underglowMat.color.set(spec.accent);
+  };
+
+  const triggerSwap = () => {
+    if (mode !== "driving" || paused) return;
+    const outcome = executeVehicleSwap(policeState, carState, missionState);
+    if (!outcome.swapped) return;
+
+    policeState = outcome.policeState;
+    carState = outcome.carState;
+    missionState = outcome.missionState;
+    syncPlayerCarAppearance(carState.vehicleId);
+    emitTelemetry();
   };
 
   const applyKey = (code, pressed) => {
@@ -467,6 +628,11 @@ export function mountSolaraEngine(
     if (e.code === "Escape") {
       e.preventDefault();
       if (onPauseToggle) onPauseToggle();
+      return;
+    }
+    if (e.code === "KeyE" && !e.repeat) {
+      e.preventDefault();
+      triggerSwap();
       return;
     }
     if (applyKey(e.code, true)) {
@@ -512,6 +678,7 @@ export function mountSolaraEngine(
           ),
         )
       : 0;
+    const nearbySwapSpot = findNearbySwapSpot(carState, carState.vehicleId);
 
     const dispatch = evaluateDispatchState({
       districtId: district.id,
@@ -533,11 +700,25 @@ export function mountSolaraEngine(
       isNitroActive: carState.isNitroActive,
       activeDriftPoints: carState.activeDriftPoints,
       totalDriftScore: carState.totalDriftScore,
+      activeVehicle: vehicleSpec,
       district,
       dispatch,
       missionState,
       activeWaypoint,
       waypointDistance,
+      nearbySwapSpot,
+      policeUnits: policeState.units.map((u) => ({
+        id: u.id,
+        x: u.x,
+        z: u.z,
+        role: u.role,
+      })),
+      roadblock:
+        policeState.roadblock && !policeState.roadblock.breached
+          ? policeState.roadblock
+          : null,
+      bustedProgress: Math.round(policeState.bustedProgress || 0),
+      confusionTimer: Math.round((policeState.confusionTimer || 0) * 10) / 10,
       elapsedSeconds: runElapsed,
     });
   };
@@ -569,7 +750,7 @@ export function mountSolaraEngine(
       runElapsed += dt;
       carState = stepCarPhysics(carState, keyInput, dt, CITY_BLOCKS);
 
-      // Update destructible props physics & detect newly smashed props
+      // Destructible street props collision
       let newlySmashedProps = 0;
       for (const p of propEntities) {
         if (!p.smashed) {
@@ -611,7 +792,38 @@ export function mountSolaraEngine(
       });
       missionState = progress.missionState;
 
-      if (progress.eventType === "OBJECTIVE_COMPLETE") {
+      // Step AI Police Cruisers, Predictive Roadblocks & Busted Check
+      const policeStep = stepPoliceSystem(
+        policeState,
+        carState,
+        missionState?.heatStars ?? 0,
+        dt,
+        CITY_BLOCKS,
+      );
+      policeState = policeStep.policeState;
+      carState = {
+        ...carState,
+        ...policeStep.carPatch,
+        speedKmh: Math.round(
+          Math.hypot(policeStep.carPatch.vx, policeStep.carPatch.vz) * 3.6,
+        ),
+      };
+
+      if (policeState.isBusted) {
+        paused = true;
+        handleBlur();
+        emitTelemetry();
+        if (onBusted) {
+          onBusted(
+            calculateRunScorecard(missionState, {
+              elapsedSeconds: runElapsed,
+              totalDriftScore: carState.totalDriftScore,
+              busted: true,
+            }),
+            missionState,
+          );
+        }
+      } else if (progress.eventType === "OBJECTIVE_COMPLETE") {
         emitTelemetry();
       } else if (progress.eventType === "HEIST_COMPLETE") {
         paused = true;
@@ -622,12 +834,49 @@ export function mountSolaraEngine(
             calculateRunScorecard(missionState, {
               elapsedSeconds: runElapsed,
               totalDriftScore: carState.totalDriftScore,
+              busted: false,
             }),
             missionState,
           );
         }
       }
     }
+
+    // Sync AI Police Cruiser Meshes & Flashing Sirens
+    const sirenFlash = Math.floor(now / 160) % 2 === 0;
+    cruiserRigs.forEach((rig, idx) => {
+      const unit = policeState.units[idx];
+      if (!unit) {
+        rig.group.visible = false;
+        return;
+      }
+      rig.group.visible = true;
+      rig.group.position.set(unit.x, 0, unit.z);
+      rig.group.rotation.y = unit.yaw;
+      rig.redLightMat.color.setHex(sirenFlash ? 0xff2e63 : 0x450a0a);
+      rig.blueLightMat.color.setHex(sirenFlash ? 0x0c4a6e : 0x38bdf8);
+      rig.sirenGlow.color.setHex(sirenFlash ? 0xf43f5e : 0x38bdf8);
+    });
+
+    // Sync Predictive Roadblock Mesh
+    if (policeState.roadblock && !policeState.roadblock.breached) {
+      roadblockRig.group.visible = true;
+      roadblockRig.group.position.set(
+        policeState.roadblock.x,
+        0,
+        policeState.roadblock.z,
+      );
+      roadblockRig.group.rotation.y = policeState.roadblock.yaw;
+      roadblockRig.stripeMat.color.setHex(sirenFlash ? 0xfbbf24 : 0xf43f5e);
+    } else {
+      roadblockRig.group.visible = false;
+    }
+
+    // Pulse Swap Car Stashes
+    swapMeshes.forEach((swapRig) => {
+      swapRig.group.visible = true;
+      swapRig.ringMat.opacity = 0.45 + Math.sin(now * 0.005) * 0.25;
+    });
 
     // Sync Waypoint Beacon & Floating GPS Arrow
     const activeWaypoint = getActiveWaypoint(missionState);
@@ -653,11 +902,10 @@ export function mountSolaraEngine(
       gpsChevron.mesh.visible = false;
     }
 
-    // Sync 3D Car Mesh
+    // Sync Player Car Mesh
     playerRig.group.position.set(carState.x, 0, carState.z);
     playerRig.group.rotation.y = carState.yaw;
 
-    // Visual wheel spin & brake/nitro glow
     const spinDelta = carState.forwardSpeed * dt * 1.8;
     playerRig.wheels.forEach((wheel) => {
       wheel.rotation.x += spinDelta;
@@ -721,6 +969,7 @@ export function mountSolaraEngine(
     startSession(missionPlan, runKind = "heist") {
       activePlan = missionPlan;
       missionState = createInitialMissionState(missionPlan, runKind);
+      policeState = createInitialPoliceSystem(missionState.heatStars);
       resetStreetProps();
 
       const spec = getVehicleSpec(missionPlan.vehicle?.id);
@@ -728,9 +977,7 @@ export function mountSolaraEngine(
         vehicleId: spec.id,
         districtId: missionPlan.district?.id || "neon_strip",
       });
-      playerRig.bodyMat.color.set(spec.accent);
-      playerRig.bodyMat.emissive.set(spec.accent);
-      playerRig.underglowMat.color.set(spec.accent);
+      syncPlayerCarAppearance(spec.id);
       playerRig.group.visible = true;
 
       const fx = -Math.sin(carState.yaw);
@@ -751,6 +998,7 @@ export function mountSolaraEngine(
       return calculateRunScorecard(missionState, {
         elapsedSeconds: runElapsed,
         totalDriftScore: carState.totalDriftScore,
+        busted: false,
       });
     },
 
@@ -760,6 +1008,13 @@ export function mountSolaraEngine(
       playerRig.group.visible = false;
       beacon.group.visible = false;
       gpsChevron.mesh.visible = false;
+      roadblockRig.group.visible = false;
+      cruiserRigs.forEach((rig) => {
+        rig.group.visible = false;
+      });
+      swapMeshes.forEach((s) => {
+        s.group.visible = false;
+      });
       handleBlur();
     },
 
